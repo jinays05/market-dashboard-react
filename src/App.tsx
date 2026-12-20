@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { sampleData } from './data';
-import type { MarketCode, StockRow } from './types';
+import type { MarketCode, MarketDashboardData, StockRow } from './types';
 import { BarChart, Sparkline } from './components/Charts';
 
 const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`;
@@ -38,7 +38,9 @@ function StockCard({ stock, currency, onRemove }: { stock: StockRow; currency: s
 export default function App() {
   const [market, setMarket] = useState<MarketCode>(() => (localStorage.getItem('market') as MarketCode) || 'US');
   const [removed, setRemoved] = useState<string[]>([]);
-  const data = sampleData[market];
+  const [live, setLive] = useState<Partial<Record<MarketCode, MarketDashboardData>>>({});
+  useEffect(() => { fetch(`data/${market}.json`).then(r => r.ok ? r.json() : null).then(d => { if (d) setLive(p => ({...p, [market]: d})); }).catch(() => {}); }, [market]);
+  const data = live[market] || sampleData[market];
   const watchlist = useMemo(() => data.watchlist.filter((s) => !removed.includes(`${market}:${s.ticker}`)), [data, market, removed]);
   const removedHere = data.watchlist.filter((s) => removed.includes(`${market}:${s.ticker}`));
 
@@ -112,7 +114,7 @@ export default function App() {
 
       <section id="confirmed">
         <h2>Confirmed EP — tracked until close below 20-day EMA</h2>
-        {data.confirmedEps.length ? data.confirmedEps.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} />) : <p className="muted">No confirmed EPs in sample data.</p>}
+        {data.confirmedEps.length ? data.confirmedEps.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} />) : <p className="muted">No confirmed EPs.</p>}
       </section>
 
       <section id="special">
@@ -136,7 +138,7 @@ export default function App() {
       </section>
 
       <footer className="muted small">
-        Sample data only — not investment advice. No buy/sell signals. Connect your own data source server-side; never put API keys in frontend code.
+        Live JSON from GitHub Actions when available, otherwise sample fallback — not investment advice. No buy/sell signals. Connect your own data source server-side; never put API keys in frontend code.
       </footer>
     </main>
   );
