@@ -5,8 +5,22 @@ import { BarChart, CandleChart } from './components/Charts';
 
 const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`;
 
+type CardSection = 'sip' | 'confirmed' | 'special';
+const REMOVED_STORAGE_KEY = 'market-dashboard-removed-v1';
+
+function loadRemoved(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(REMOVED_STORAGE_KEY) || '[]');
+    return Array.isArray(parsed) ? [...new Set(parsed.filter((v): v is string => typeof v === 'string'))] : [];
+  } catch {
+    return [];
+  }
+}
+
 function StockCard({ stock, currency, onRemove, defaultOpen = false }: { stock: StockRow; currency: string; onRemove?: () => void; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
+  useEffect(() => { setConfirmingRemove(false); }, [stock.ticker]);
   return (
     <article className="stock-card">
       <div className="stock-head">
@@ -27,11 +41,35 @@ function StockCard({ stock, currency, onRemove, defaultOpen = false }: { stock: 
       </div>
       <p className="catalyst">{stock.catalyst}</p>
       <div className="row">
-        <button onClick={() => setOpen(!open)}>{open ? 'Hide chart' : 'Chart'}</button>
-        {onRemove ? <button className="ghost" onClick={onRemove}>Remove</button> : null}
+        <button onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide chart' : 'Chart'}</button>
+        {onRemove && !confirmingRemove ? (
+          <button className="ghost" onClick={() => setConfirmingRemove(true)} aria-label={`Remove ${stock.ticker}`}>Remove</button>
+        ) : null}
+        {onRemove && confirmingRemove ? (
+          <span className="remove-confirm" role="group" aria-label={`Confirm removing ${stock.ticker}`}>
+            <span>Remove {stock.ticker}?</span>
+            <button className="danger" onClick={onRemove} aria-label={`Confirm remove ${stock.ticker}`}>Confirm remove</button>
+            <button className="ghost" onClick={() => setConfirmingRemove(false)}>Cancel</button>
+          </span>
+        ) : null}
       </div>
       {open ? <CandleChart chart={stock.chart} currency={currency} label={stock.ticker} /> : null}
     </article>
+  );
+}
+
+function RemovedByYou({ stocks, onRestore }: { stocks: StockRow[]; onRestore: (ticker: string) => void }) {
+  if (!stocks.length) return null;
+  return (
+    <div className="removed">
+      <h3>Removed by you</h3>
+      <p className="muted small">Saved in this browser for this market and section — removals stay hidden across refreshes and data updates until you restore them. The archive is unaffected.</p>
+      <div className="row">
+        {stocks.map((s) => (
+          <button key={s.ticker} onClick={() => onRestore(s.ticker)} aria-label={`Restore ${s.ticker}`}>Restore {s.ticker}</button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -68,12 +106,31 @@ function IndexCardView({ idx, currency }: { idx: IndexCard; currency: string }) 
 
 export default function App() {
   const [market, setMarket] = useState<MarketCode>(() => (localStorage.getItem('market') as MarketCode) || 'US');
-  const [removed, setRemoved] = useState<string[]>([]);
+  const [removed, setRemoved] = useState<string[]>(loadRemoved);
   const [live, setLive] = useState<Partial<Record<MarketCode, MarketDashboardData>>>({});
   useEffect(() => { fetch(`data/${market}.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(d => { if (d) setLive(p => ({...p, [market]: d})); }).catch(() => {}); }, [market]);
+  useEffect(() => {
+    try { localStorage.setItem(REMOVED_STORAGE_KEY, JSON.stringify(removed)); } catch { /* storage unavailable: removals still apply this session */ }
+  }, [removed]);
+  useEffect(() => {
+    const sync = (e: StorageEvent) => { if (e.key === REMOVED_STORAGE_KEY) setRemoved(loadRemoved()); };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
   const data = live[market] || sampleData[market];
-  const watchlist = useMemo(() => data.watchlist.filter((s) => !removed.includes(`${market}:${s.ticker}`)), [data, market, removed]);
-  const removedHere = data.watchlist.filter((s) => removed.includes(`${market}:${s.ticker}`));
+  const removedSet = useMemo(() => new Set(removed), [removed]);
+  const removedKey = (section: CardSection, ticker: string) => `${market}:${section}:${ticker}`;
+  const splitRemoved = (section: CardSection, stocks: StockRow[]) => ({
+    visible: stocks.filter((s) => !removedSet.has(removedKey(section, s.ticker))),
+    hidden: stocks.filter((s) => removedSet.has(removedKey(section, s.ticker))),
+  });
+  const sips = splitRemoved('sip', data.sips);
+  const confirmed = splitRemoved('confirmed', data.confirmedEps);
+  const special = splitRemoved('special', data.watchlist);
+  const removeStock = (section: CardSection, ticker: string) =>
+    setRemoved((prev) => (prev.includes(removedKey(section, ticker)) ? prev : [...prev, removedKey(section, ticker)]));
+  const restoreStock = (section: CardSection, ticker: string) =>
+    setRemoved((prev) => prev.filter((r) => r !== removedKey(section, ticker)));
 
   const choose = (m: MarketCode) => { setMarket(m); localStorage.setItem('market', m); };
 
@@ -133,22 +190,26 @@ export default function App() {
       <section id="sip">
         <h2>Stocks in Play (SIP)</h2>
         <p className="muted">Nothing is called EP on scan day. EP (confirmed) only after 5 good sessions.</p>
-        <div className="card-grid">{data.sips.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} defaultOpen />)}</div>
+        {sips.visible.length ? (
+          <div className="card-grid">{sips.visible.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} defaultOpen onRemove={() => removeStock('sip', s.ticker)} />)}</div>
+        ) : <p className="muted">{data.sips.length ? 'All SIPs removed by you.' : 'No SIPs.'}</p>}
+        <RemovedByYou stocks={sips.hidden} onRestore={(ticker) => restoreStock('sip', ticker)} />
       </section>
 
       <section id="confirmed">
         <h2>Confirmed EP — tracked until close below 20-day EMA</h2>
-        {data.confirmedEps.length ? <div className="card-grid">{data.confirmedEps.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} />)}</div> : <p className="muted">No confirmed EPs.</p>}
+        {confirmed.visible.length ? (
+          <div className="card-grid">{confirmed.visible.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} onRemove={() => removeStock('confirmed', s.ticker)} />)}</div>
+        ) : <p className="muted">{data.confirmedEps.length ? 'All confirmed EPs removed by you.' : 'No confirmed EPs.'}</p>}
+        <RemovedByYou stocks={confirmed.hidden} onRestore={(ticker) => restoreStock('confirmed', ticker)} />
       </section>
 
       <section id="special">
         <h2>Special / watchlist</h2>
-        <div className="card-grid">{watchlist.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} onRemove={() => setRemoved([...removed, `${market}:${s.ticker}`])} />)}</div>
-        {removedHere.length ? (
-          <div className="removed"><h3>Removed by you</h3>
-            {removedHere.map((s) => <button key={s.ticker} onClick={() => setRemoved(removed.filter((r) => r !== `${market}:${s.ticker}`))}>Restore {s.ticker}</button>)}
-          </div>
-        ) : null}
+        {special.visible.length ? (
+          <div className="card-grid">{special.visible.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} onRemove={() => removeStock('special', s.ticker)} />)}</div>
+        ) : <p className="muted">{data.watchlist.length ? 'All special / watchlist stocks removed by you.' : 'No special / watchlist stocks.'}</p>}
+        <RemovedByYou stocks={special.hidden} onRestore={(ticker) => restoreStock('special', ticker)} />
       </section>
 
       <section id="archive">

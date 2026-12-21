@@ -9,6 +9,9 @@ h2 { font-size: 20px; margin: 28px 0 12px; }
 select, button { min-height: 42px; border-radius: 999px; border: 1px solid #344152; background: #1a232f; color: inherit; padding: 8px 14px; font: inherit; }
 button { cursor: pointer; }
 button.ghost { background: transparent; }
+button.danger { background: #4a2b2b; border-color: #7a4a4a; }
+.remove-confirm { display: inline-flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.remove-confirm > span { color: #d99a9a; font-weight: 650; }
 .nav { display: flex; gap: 8px; overflow-x: auto; padding: 14px 0 4px; scrollbar-width: none; }
 .nav a { flex: 0 0 auto; color: inherit; text-decoration: none; background: #1a232f; border: 1px solid #2b3747; padding: 10px 14px; border-radius: 999px; }
 .muted { color: #9fb0bd; }
@@ -46,7 +49,9 @@ button.ghost { background: transparent; }
 .catalyst { color: #c6d2dc; line-height: 1.45; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .spark { width: 100%; height: 120px; margin-top: 10px; background: #111922; border-radius: 12px; }
-.removed { margin-top: 12px; }
+.removed { margin-top: 12px; background: #141c26; border: 1px dashed #344152; border-radius: 16px; padding: 12px 14px; }
+.removed h3 { margin: 0 0 4px; font-size: 16px; }
+.removed p { margin: 0 0 10px; }
 footer { padding: 28px 0 12px; line-height: 1.5; }
 .candle-wrap { margin: 10px 0 2px; }
 .candle { width: 100%; height: auto; display: block; background: #111922; border: 1px solid #263242; border-radius: 12px; }
