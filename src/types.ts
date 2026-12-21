@@ -12,6 +12,12 @@ export interface BreadthSession {
   equalWeightGap: number;
 }
 
+export interface ChartData {
+  o: number[]; h: number[]; l: number[]; c: number[]; v: number[];
+  e10: number[]; e20: number[];
+  t?: number | null; tc?: number | null; d0?: string; d1?: string;
+}
+
 export interface IndexCard {
   name: string;
   level: number;
@@ -19,13 +25,18 @@ export interface IndexCard {
   fiveDayPct: number;
   trend: 'Up' | 'Down' | 'Chop';
   dailyPct: number[];
+  chart?: ChartData;
 }
 
 export interface Driver {
   ticker: string;
+  name?: string;
+  price?: number;
+  dayPct?: number;
   fiveDayPct: number;
   contribution: number;
   adrPct: number;
+  chart?: ChartData;
 }
 
 export interface LeadingGroup {
@@ -48,7 +59,8 @@ export interface StockRow {
   stage: string;
   catalyst: string;
   ema20?: number;
-  closes: number[];
+  closes?: number[];
+  chart?: ChartData;
 }
 
 export interface MarketDashboardData {

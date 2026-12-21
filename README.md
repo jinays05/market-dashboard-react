@@ -35,6 +35,7 @@ Rules reflected in the UI:
 - Confirmed EPs are tracked until the first close below the 20-day EMA.
 - Breadth section is verdict + one bullet + 5-session bar charts.
 - Leading-group drivers are contribution-ranked.
+- Every stock surface (leading-group drivers, SIP — open by default, Confirmed EP, special/watchlist, indexes) has a 40-session candlestick chart with EMA10/EMA20, volume pane, and SIP/EP markers; pipeline emits OHLCV `chart` series and `convert.py` passes them through.
 - No buy/sell signals and no per-stock daily commentary.
 
 Not investment advice.

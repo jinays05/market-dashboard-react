@@ -38,3 +38,9 @@ button.ghost { background: transparent; }
 .spark { width: 100%; height: 120px; margin-top: 10px; background: #111922; border-radius: 12px; }
 .removed { margin-top: 12px; }
 footer { padding: 28px 0 12px; line-height: 1.5; }
+.candle-wrap { margin: 10px 0 2px; }
+.candle { width: 100%; height: auto; display: block; background: #111922; border: 1px solid #263242; border-radius: 12px; }
+.chart-empty { margin: 10px 0 2px; }
+.chart-btn { min-height: 36px; padding: 6px 12px; font-size: 14px; }
+.driver-block { border-top: 1px solid #263242; }
+.driver-block .driver { border-top: 0; align-items: center; }

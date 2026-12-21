@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(HERE, "data")
+DATA = os.path.join(os.path.dirname(HERE), "data")  # repo-root data/ (convert.py reads here)
 
 CFG = {
     # Rules: US SIP gap >=10%, price >$5, premarket $volume >=$1M.
@@ -302,6 +302,34 @@ def analyze(mkt, phase, u, px, demo, now_utc):
     uni = u.set_index("symbol").loc[keep]
     N = len(keep)
 
+    # ---- 40-session OHLCV chart series (candles + EMA10/20 + volume) for
+    # every rendered stock: group drivers, SIP, Confirmed EP, watchlist.
+    E10, E20 = ema(C, 10), ema(C, 20)
+
+    def spark_for(sym, pos=None, conf_pos=None):
+        a = max(0, len(C) - 40)  # screenshot-style: last 40 sessions
+        return dict(o=O[sym].iloc[a:].round(2).tolist(), h=H[sym].iloc[a:].round(2).tolist(),
+                    l=L[sym].iloc[a:].round(2).tolist(), c=C[sym].iloc[a:].round(2).tolist(),
+                    v=V[sym].iloc[a:].fillna(0).round(0).tolist(),
+                    e10=E10[sym].iloc[a:].round(2).tolist(), e20=E20[sym].iloc[a:].round(2).tolist(),
+                    t=(pos - a) if pos is not None and pos >= a else None,
+                    tc=(conf_pos - a) if conf_pos is not None and conf_pos >= a else None,
+                    d0=dates[a].strftime("%Y-%m-%d"), d1=dates[-1].strftime("%Y-%m-%d"))
+
+    def index_spark(sym):
+        c = px["Close"][sym].dropna()
+        a = max(0, len(c) - 40)
+        sl = c.index[a:]
+        e10, e20 = ema(c, 10), ema(c, 20)
+        def col(k):
+            return px[k][sym].reindex(sl).round(2).tolist() if sym in px[k].columns else c.iloc[a:].round(2).tolist()
+        vol = (px["Volume"][sym].reindex(sl).fillna(0).round(0).tolist()
+               if sym in px["Volume"].columns else [0] * len(sl))
+        return dict(o=col("Open"), h=col("High"), l=col("Low"), c=c.iloc[a:].round(2).tolist(),
+                    v=vol, e10=e10.iloc[a:].round(2).tolist(), e20=e20.iloc[a:].round(2).tolist(),
+                    t=None, tc=None,
+                    d0=sl[0].strftime("%Y-%m-%d"), d1=sl[-1].strftime("%Y-%m-%d"))
+
     # ---- breadth series
     R = C / C.shift(1) - 1
     hi52 = C.rolling(252, min_periods=200).max(); lo52 = C.rolling(252, min_periods=200).min()
@@ -351,7 +379,7 @@ def analyze(mkt, phase, u, px, demo, now_utc):
         sr = ic[s].dropna()
         indexes.append({"sym": s, "name": cfg["idx"][s], "last": sr.iloc[-1], "d1": (sr.iloc[-1] / sr.iloc[-2] - 1) * 100,
                         "d5": (sr.iloc[-1] / sr.iloc[-6] - 1) * 100, "trend": itr[s].iloc[-1],
-                        "spark": sr.iloc[-40:].round(2).tolist()})
+                        "spark": sr.iloc[-40:].round(2).tolist(), "chart": index_spark(s)})
     reg_hist = []
     for k in range(-30, 0):
         try:
@@ -385,12 +413,14 @@ def analyze(mkt, phase, u, px, demo, now_utc):
         drv = df[(df.adr > cfg["adr_driver"]) & (contrib > 0)].copy()
         drv["contribution"] = contrib.loc[drv.index]
         groups.append({"group": g, "r5": float(contrib.sum()), "n": len(df), "adv": int(df.adv.sum()),
-                       "leaders": [{"sym": i.replace(".NS", ""), "r5": r.r5, "adr": r.adr, "d1": r.d1,
-                                    "contribution": r.contribution, "dv": r.dv}
+                       "leaders": [{"sym": i.replace(".NS", ""), "name": r["name"], "px": r.px,
+                                    "r5": r.r5, "adr": r.adr, "d1": r.d1,
+                                    "contribution": r.contribution, "dv": r.dv,
+                                    "spark": spark_for(i)}
                                    for i, r in drv.nlargest(4, "contribution").iterrows()]})
     groups = sorted(groups, key=lambda x: -x["r5"])[:5]
 
-    # ---- SIP / EP engine (Jinay rules)
+    # ---- SIP / EP engine (house rules)
     # Trigger: gap >=10% US / >=5% India, price >$5 / >Rs50, US dollar
     # volume >=$1M (premarket scan uses premarket $volume; daily bars use
     # trigger-day $volume), India no volume check, strict 6m base, and an
@@ -407,21 +437,10 @@ def analyze(mkt, phase, u, px, demo, now_utc):
         trig = trig | ((movev >= cfg["gap"]) & (C > cfg["min_px"]))
     if cfg["vol_check"]:
         trig = trig & (dvol >= 1e6)
-    E10, E20 = ema(C, 10), ema(C, 20)
     LOOK = 180
     tv = trig.iloc[-LOOK:].values
     base_i = len(C) - LOOK
     candidates, archive_rows = [], []
-
-    def spark_for(sym, pos, conf_pos=None):
-        a = max(0, len(C) - 40)  # screenshot-style: last 40 sessions
-        return dict(o=O[sym].iloc[a:].round(2).tolist(), h=H[sym].iloc[a:].round(2).tolist(),
-                    l=L[sym].iloc[a:].round(2).tolist(), c=C[sym].iloc[a:].round(2).tolist(),
-                    v=V[sym].iloc[a:].round(0).tolist(),
-                    e10=E10[sym].iloc[a:].round(2).tolist(), e20=E20[sym].iloc[a:].round(2).tolist(),
-                    t=(pos - a) if pos is not None and pos >= a else None,
-                    tc=(conf_pos - a) if conf_pos is not None and conf_pos >= a else None,
-                    d0=dates[a].strftime("%Y-%m-%d"), d1=dates[-1].strftime("%Y-%m-%d"))
 
     for j, sym in enumerate(C.columns):
         col = np.where(tv[:, j])[0]

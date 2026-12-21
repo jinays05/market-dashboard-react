@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { sampleData } from './data';
-import type { MarketCode, MarketDashboardData, StockRow } from './types';
-import { BarChart, Sparkline } from './components/Charts';
+import type { Driver, IndexCard, MarketCode, MarketDashboardData, StockRow } from './types';
+import { BarChart, CandleChart } from './components/Charts';
 
 const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`;
 
-function StockCard({ stock, currency, onRemove }: { stock: StockRow; currency: string; onRemove?: () => void }) {
-  const [open, setOpen] = useState(false);
+function StockCard({ stock, currency, onRemove, defaultOpen = false }: { stock: StockRow; currency: string; onRemove?: () => void; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <article className="stock-card">
       <div className="stock-head">
@@ -30,8 +30,39 @@ function StockCard({ stock, currency, onRemove }: { stock: StockRow; currency: s
         <button onClick={() => setOpen(!open)}>{open ? 'Hide chart' : 'Chart'}</button>
         {onRemove ? <button className="ghost" onClick={onRemove}>Remove</button> : null}
       </div>
-      {open ? <Sparkline closes={stock.closes} /> : null}
+      {open ? <CandleChart chart={stock.chart} currency={currency} label={stock.ticker} /> : null}
     </article>
+  );
+}
+
+function DriverRow({ driver, currency }: { driver: Driver; currency: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="driver-block">
+      <div className="driver">
+        <strong>{driver.ticker}</strong>
+        {driver.name ? <span className="muted">{driver.name}</span> : null}
+        {driver.price != null ? <span>{currency}{driver.price.toLocaleString()}</span> : null}
+        <span className={driver.fiveDayPct >= 0 ? 'pos-text' : 'neg-text'}>{pct(driver.fiveDayPct)} 5d</span>
+        <span>contrib {driver.contribution}</span><span>ADR {driver.adrPct}%</span>
+        <button className="chart-btn" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide chart' : 'Chart'}</button>
+      </div>
+      {open ? <CandleChart chart={driver.chart} currency={currency} label={driver.ticker} /> : null}
+    </div>
+  );
+}
+
+function IndexCardView({ idx, currency }: { idx: IndexCard; currency: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mini-card">
+      <div className="mini-title">{idx.name} · {idx.trend}</div>
+      <div className="index-level">{idx.level.toLocaleString()}</div>
+      <div className="muted">today {pct(idx.todayPct)} · 5d {pct(idx.fiveDayPct)}</div>
+      <BarChart title="Daily %" values={idx.dailyPct} format={(n) => `${n}%`} />
+      <button className="chart-btn" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide chart' : 'Candlestick chart'}</button>
+      {open ? <CandleChart chart={idx.chart} currency={currency} label={idx.name} /> : null}
+    </div>
   );
 }
 
@@ -39,7 +70,7 @@ export default function App() {
   const [market, setMarket] = useState<MarketCode>(() => (localStorage.getItem('market') as MarketCode) || 'US');
   const [removed, setRemoved] = useState<string[]>([]);
   const [live, setLive] = useState<Partial<Record<MarketCode, MarketDashboardData>>>({});
-  useEffect(() => { fetch(`data/${market}.json`).then(r => r.ok ? r.json() : null).then(d => { if (d) setLive(p => ({...p, [market]: d})); }).catch(() => {}); }, [market]);
+  useEffect(() => { fetch(`data/${market}.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(d => { if (d) setLive(p => ({...p, [market]: d})); }).catch(() => {}); }, [market]);
   const data = live[market] || sampleData[market];
   const watchlist = useMemo(() => data.watchlist.filter((s) => !removed.includes(`${market}:${s.ticker}`)), [data, market, removed]);
   const removedHere = data.watchlist.filter((s) => removed.includes(`${market}:${s.ticker}`));
@@ -82,14 +113,7 @@ export default function App() {
           <BarChart title="Advance %" values={data.breadth.map((b) => b.advancePct)} format={(n) => `${n}%`} />
         </div>
         <div className="grid">
-          {data.indexes.map((idx) => (
-            <div className="mini-card" key={idx.name}>
-              <div className="mini-title">{idx.name} · {idx.trend}</div>
-              <div className="index-level">{idx.level.toLocaleString()}</div>
-              <div className="muted">today {pct(idx.todayPct)} · 5d {pct(idx.fiveDayPct)}</div>
-              <BarChart title="Daily %" values={idx.dailyPct} format={(n) => `${n}%`} />
-            </div>
-          ))}
+          {data.indexes.map((idx) => <IndexCardView key={idx.name} idx={idx} currency={data.currency} />)}
         </div>
       </section>
 
@@ -99,9 +123,7 @@ export default function App() {
           <details className="group" key={g.name}>
             <summary><span>{g.name}</span><strong>{pct(g.fiveDayPct)} 5d</strong></summary>
             <p className="muted">{g.breadth} · today {pct(g.todayPct)} · drivers by contribution</p>
-            {g.drivers.map((d) => (
-              <div className="driver" key={d.ticker}><strong>{d.ticker}</strong><span>{pct(d.fiveDayPct)}</span><span>contrib {d.contribution}</span><span>ADR {d.adrPct}%</span></div>
-            ))}
+            {g.drivers.map((d) => <DriverRow key={d.ticker} driver={d} currency={data.currency} />)}
           </details>
         ))}
       </section>
@@ -109,7 +131,7 @@ export default function App() {
       <section id="sip">
         <h2>Stocks in Play (SIP)</h2>
         <p className="muted">Nothing is called EP on scan day. EP (confirmed) only after 5 good sessions.</p>
-        {data.sips.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} />)}
+        {data.sips.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} defaultOpen />)}
       </section>
 
       <section id="confirmed">
