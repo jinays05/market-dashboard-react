@@ -1,7 +1,7 @@
 :root { color-scheme: dark; font-family: Inter, system-ui, -apple-system, Segoe UI, sans-serif; background: #10151c; color: #e6ebef; }
 * { box-sizing: border-box; }
 body { margin: 0; }
-main { max-width: 980px; margin: 0 auto; padding: 16px; }
+main { width: 100%; max-width: 1400px; margin: 0 auto; padding: 16px clamp(16px, 3vw, 40px) 32px; }
 h1 { font-size: 28px; margin: 0 0 6px; }
 h2 { font-size: 20px; margin: 28px 0 12px; }
 .top { display: flex; justify-content: space-between; gap: 16px; align-items: start; flex-wrap: wrap; }
@@ -17,6 +17,16 @@ button.ghost { background: transparent; }
 .pill { background: #31465c; padding: 4px 10px; border-radius: 999px; font-weight: 700; letter-spacing: .04em; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
 @media (min-width: 760px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1200px) {
+  .grid-breadth { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .grid-index { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+}
+.card-grid, .group-grid, .archive-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.card-grid .stock-card, .group-grid .group { margin-bottom: 0; }
+@media (min-width: 900px) { .card-grid, .archive-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1050px) { .group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1300px) { .card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .archive-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 480px) { main { padding-inline: 12px; } .grid { gap: 8px; } }
 .mini-title { font-weight: 650; margin-bottom: 10px; }
 .bars { display: flex; align-items: end; gap: 8px; min-height: 84px; }
 .bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: end; gap: 4px; font-size: 11px; color: #9fb0bd; }

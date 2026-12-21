@@ -104,7 +104,7 @@ export default function App() {
         <div className="verdict"><span className="pill">{data.regime}</span><span className="muted"> regime backdrop only</span>
           <ul><li>{data.breadthBullet}</li></ul>
         </div>
-        <div className="grid">
+        <div className="grid grid-breadth">
           <BarChart title="Net new 52w highs − lows" values={data.breadth.map((b) => b.netHighsLows)} />
           <BarChart title="Stocks up ≥4%" values={data.breadth.map((b) => b.up4)} />
           <BarChart title="Stocks down ≥4%" values={data.breadth.map((b) => -b.down4)} format={(n) => String(Math.abs(n))} />
@@ -112,13 +112,14 @@ export default function App() {
           <BarChart title="% above 200DMA" values={data.breadth.map((b) => b.pctAbove200)} format={(n) => `${n}%`} />
           <BarChart title="Advance %" values={data.breadth.map((b) => b.advancePct)} format={(n) => `${n}%`} />
         </div>
-        <div className="grid">
+        <div className="grid grid-index">
           {data.indexes.map((idx) => <IndexCardView key={idx.name} idx={idx} currency={data.currency} />)}
         </div>
       </section>
 
       <section id="groups">
         <h2>Leading groups (5-day)</h2>
+        <div className="group-grid">
         {data.groups.map((g) => (
           <details className="group" key={g.name}>
             <summary><span>{g.name}</span><strong>{pct(g.fiveDayPct)} 5d</strong></summary>
@@ -126,22 +127,23 @@ export default function App() {
             {g.drivers.map((d) => <DriverRow key={d.ticker} driver={d} currency={data.currency} />)}
           </details>
         ))}
+        </div>
       </section>
 
       <section id="sip">
         <h2>Stocks in Play (SIP)</h2>
         <p className="muted">Nothing is called EP on scan day. EP (confirmed) only after 5 good sessions.</p>
-        {data.sips.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} defaultOpen />)}
+        <div className="card-grid">{data.sips.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} defaultOpen />)}</div>
       </section>
 
       <section id="confirmed">
         <h2>Confirmed EP — tracked until close below 20-day EMA</h2>
-        {data.confirmedEps.length ? data.confirmedEps.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} />) : <p className="muted">No confirmed EPs.</p>}
+        {data.confirmedEps.length ? <div className="card-grid">{data.confirmedEps.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} />)}</div> : <p className="muted">No confirmed EPs.</p>}
       </section>
 
       <section id="special">
         <h2>Special / watchlist</h2>
-        {watchlist.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} onRemove={() => setRemoved([...removed, `${market}:${s.ticker}`])} />)}
+        <div className="card-grid">{watchlist.map((s) => <StockCard key={s.ticker} stock={s} currency={data.currency} onRemove={() => setRemoved([...removed, `${market}:${s.ticker}`])} />)}</div>
         {removedHere.length ? (
           <div className="removed"><h3>Removed by you</h3>
             {removedHere.map((s) => <button key={s.ticker} onClick={() => setRemoved(removed.filter((r) => r !== `${market}:${s.ticker}`))}>Restore {s.ticker}</button>)}
@@ -151,12 +153,14 @@ export default function App() {
 
       <section id="archive">
         <h2>SIP → EP follow-through archive</h2>
+        <div className="archive-grid">
         {data.archive.map((r) => (
           <div className="archive-row" key={`${r.ticker}-${r.triggerDate}`}>
             <strong>{r.ticker}</strong><span>{r.triggerDate}</span><span>{r.status}</span><span>{r.grade}</span>
             <span>+1 {r.plus1}</span><span>+5 {r.plus5}</span><span>+20 {r.plus20}</span>
           </div>
         ))}
+        </div>
       </section>
 
       <footer className="muted small">
